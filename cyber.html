@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber Warfare Simulation 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        .glass-panel {
+            background: rgba(0, 20, 40, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 255, 255, 0.2);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.1);
+        }
+        
+        .neon-text {
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+        }
+        
+        .attack-pulse {
+            animation: pulse-red 2s infinite;
+        }
+        
+        .defense-pulse {
+            animation: pulse-green 2s infinite;
+        }
+        
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 5px rgba(255, 0, 0, 0.5); }
+            50% { box-shadow: 0 0 20px rgba(255, 0, 0, 0.8); }
+        }
+        
+        @keyframes pulse-green {
+            0%, 100% { box-shadow: 0 0 5px rgba(0, 255, 0, 0.5); }
+            50% { box-shadow: 0 0 20px rgba(0, 255, 0, 0.8); }
+        }
+        
+        .binary-rain {
+            position: absolute;
+            color: rgba(0, 255, 0, 0.3);
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 0;
+        }
+        
+        .scan-line {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: rgba(0, 255, 255, 0.3);
+            animation: scan 3s linear infinite;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        @keyframes scan {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(100vh); }
+        }
+        
+        .glitch {
+            animation: glitch 1s linear infinite;
+        }
+        
+        @keyframes glitch {
+            2%, 64% { transform: translate(2px,0) skew(0deg); }
+            4%, 60% { transform: translate(-2px,0) skew(0deg); }
+            62% { transform: translate(0,0) skew(5deg); }
+        }
+    </style>
+</head>
+<body class="text-cyan-400">
+
+    <!-- Scan Line Effect -->
+    <div class="scan-line"></div>
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay -->
+    <div class="fixed top-0 left-0 w-full h-full pointer-events-none z-20">
+        
+        <!-- Header -->
+        <div class="glass-panel p-4 m-4 rounded-lg pointer-events-auto max-w-md">
+            <h1 class="text-2xl font-bold neon-text mb-2 glitch">CYBER WARFARE SIMULATION</h1>
+            <p class="text-xs text-cyan-300 mb-2">Real-time Network Topology Visualization</p>
+            <div class="flex gap-4 text-xs">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-red-500 attack-pulse"></div>
+                    <span>Attacks</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-green-500 defense-pulse"></div>
+                    <span>Defenses</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-yellow-400"></div>
+                    <span>Recon</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Panel -->
+        <div class="glass-panel p-4 m-4 rounded-lg pointer-events-auto absolute top-0 right-0 w-64">
+            <h2 class="text-lg font-bold mb-3 text-cyan-300">Live Metrics</h2>
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Active Attacks:</span>
+                    <span id="attack-count" class="text-red-400 font-bold">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Defenses:</span>
+                    <span id="defense-count" class="text-green-400 font-bold">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Data Packets:</span>
+                    <span id="packet-count" class="text-cyan-400 font-bold">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Threat Level:</span>
+                    <span id="threat-level" class="text-yellow-400 font-bold">MODERATE</span>
+                </div>
+            </div>
+            <div class="mt-4 h-2 bg-gray-800 rounded overflow-hidden">
+                <div id="threat-bar" class="h-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500 w-1/2 transition-all duration-500"></div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="glass-panel p-4 m-4 rounded-lg pointer-events-auto absolute bottom-0 left-0">
+            <h3 class="text-sm font-bold mb-2 text-cyan-300">Simulation Controls</h3>
+            <div class="space-y-2">
+                <button onclick="simulation.triggerAttack()" class="w-full px-4 py-2 bg-red-900/50 hover:bg-red-800/50 border border-red-500 rounded text-red-300 text-xs transition-all hover:scale-105">
+                    INITIATE ATTACK SEQUENCE
+                </button>
+                <button onclick="simulation.triggerDefense()" class="w-full px-4 py-2 bg-green-900/50 hover:bg-green-800/50 border border-green-500 rounded text-green-300 text-xs transition-all hover:scale-105">
+                    ACTIVATE DEFENSE GRID
+                </button>
+                <button onclick="simulation.toggleRotation()" class="w-full px-4 py-2 bg-cyan-900/50 hover:bg-cyan-800/50 border border-cyan-500 rounded text-cyan-300 text-xs transition-all hover:scale-105">
+                    TOGGLE ROTATION
+                </button>
+                <button onclick="simulation.reset()" class="w-full px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-500 rounded text-gray-300 text-xs transition-all hover:scale-105">
+                    RESET SIMULATION
+                </button>
+            </div>
+        </div>
+
+        <!-- Attack Log -->
+        <div class="glass-panel p-4 m-4 rounded-lg pointer-events-auto absolute bottom-0 right-0 w-80 max-h-64 overflow-hidden">
+            <h3 class="text-sm font-bold mb-2 text-cyan-300">Attack Log</h3>
+            <div id="attack-log" class="space-y-1 text-xs overflow-y-auto max-h-48 font-mono">
+                <div class="text-gray-500">> System initialized...</div>
+                <div class="text-gray-500">> Monitoring network traffic...</div>
+            </div>
+        </div>
+
+        <!-- Country Info -->
+        <div id="country-info" class="glass-panel p-4 rounded-lg pointer-events-auto absolute hidden" style="top: 50%; left: 50%; transform: translate(-50%, -50%);">
+            <h3 id="country-name" class="text-lg font-bold text-cyan-300 mb-2"></h3>
+            <div class="space-y-1 text-sm">
+                <div class="flex justify-between gap-8">
+                    <span class="text-gray-400">Status:</span>
+                    <span id="country-status" class="text-green-400"></span>
+                </div>
+                <div class="flex justify-between gap-8">
+                    <span class="text-gray-400">Firewall:</span>
+                    <span id="country-firewall" class="text-cyan-400"></span>
+                </div>
+                <div class="flex justify-between gap-8">
+                    <span class="text-gray-400">Active Threats:</span>
+                    <span id="country-threats" class="text-red-400"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class CyberWarfareSimulation {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.controls = null;
+                this.globe = null;
+                this.nodes = [];
+                this.connections = [];
+                this.packets = [];
+                this.particles = [];
+                this.isRotating = true;
+                this.raycaster = new THREE.Raycaster();
+                this.mouse = new THREE.Vector2();
+                this.selectedNode = null;
+                
+                this.countries = [
+                    { name: "Nepal", lat: 28.3949, lon: 84.1240, color: 0xff6600, firewall: 75 },
+                    { name: "India", lat: 20.5937, lon: 78.9629, color: 0x138808, firewall: 85 },
+                    { name: "China", lat: 35.8617, lon: 104.1954, color: 0xde2910, firewall: 90 },
+                    { name: "USA", lat: 37.0902, lon: -95.7129, color: 0x3c3b6e, firewall: 95 },
+                    { name: "Russia", lat: 61.5240, lon: 105.3188, color: 0xffffff, firewall: 88 },
+                    { name: "UK", lat: 55.3781, lon: -3.4360, color: 0x012169, firewall: 92 },
+                    { name: "Germany", lat: 51.1657, lon: 10.4515, color: 0x000000, firewall: 89 },
+                    { name: "Brazil", lat: -14.2350, lon: -51.9253, color: 0x009739, firewall: 70 },
+                    { name: "Australia", lat: -25.2744, lon: 133.7751, color: 0x00008b, firewall: 87 },
+                    { name: "Japan", lat: 36.2048, lon: 138.2529, color: 0xbc002d, firewall: 93 }
+                ];
+
+                this.attackTypes = [
+                    { name: "DDoS", color: 0xff0000, damage: 80 },
+                    { name: "Malware", color: 0xff6600, damage: 60 },
+                    { name: "Phishing", color: 0xffff00, damage: 40 },
+                    { name: "Ransomware", color: 0xff00ff, damage: 90 },
+                    { name: "SQL Injection", color: 0x00ffff, damage: 70 }
+                ];
+
+                this.init();
+                this.animate();
+                this.startSimulation();
+            }
+
+            init() {
+                // Scene setup
+                this.scene = new THREE.Scene();
+                this.scene.fog = new THREE.FogExp2(0x000000, 0.02);
+
+                // Camera
+                this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.set(0, 0, 25);
+
+                // Renderer
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+
+                // Controls
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.minDistance = 15;
+                this.controls.maxDistance = 50;
+
+                // Lighting
+                const ambientLight = new THREE.AmbientLight(0x404040, 2);
+                this.scene.add(ambientLight);
+
+                const pointLight = new THREE.PointLight(0x00ffff, 1, 100);
+                pointLight.position.set(10, 10, 10);
+                this.scene.add(pointLight);
+
+                const pointLight2 = new THREE.PointLight(0xff0000, 0.5, 100);
+                pointLight2.position.set(-10, -10, -10);
+                this.scene.add(pointLight2);
+
+                this.createGlobe();
+                this.createNodes();
+                this.createStarfield();
+                this.createBinaryRain();
+
+                // Event listeners
+                window.addEventListener('resize', () => this.onWindowResize(), false);
+                window.addEventListener('mousemove', (e) => this.onMouseMove(e), false);
+                window.addEventListener('click', (e) => this.onClick(e), false);
+            }
+
+            createGlobe() {
+                const geometry = new THREE.SphereGeometry(10, 64, 64);
+                
+                // Create wireframe globe
+                const wireframe = new THREE.WireframeGeometry(geometry);
+                const lineMaterial = new THREE.LineBasicMaterial({ 
+                    color: 0x00ffff, 
+                    transparent: true, 
+                    opacity: 0.1 
+                });
+                this.globe = new THREE.LineSegments(wireframe, lineMaterial);
+                this.scene.add(this.globe);
+
+                // Inner globe glow
+                const innerGeometry = new THREE.SphereGeometry(9.8, 32, 32);
+                const innerMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x001133,
+                    transparent: true,
+                    opacity: 0.8,
+                    side: THREE.BackSide
+                });
+                const innerGlobe = new THREE.Mesh(innerGeometry, innerMaterial);
+                this.scene.add(innerGlobe);
+
+                // Outer glow
+                const glowGeometry = new THREE.SphereGeometry(11, 32, 32);
+                const glowMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x00ffff,
+                    transparent: true,
+                    opacity: 0.05,
+                    side: THREE.BackSide
+                });
+                const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+                this.scene.add(glow);
+            }
+
+            latLonToVector3(lat, lon, radius) {
+                const phi = (90 - lat) * (Math.PI / 180);
+                const theta = (lon + 180) * (Math.PI / 180);
+                
+                const x = -(radius * Math.sin(phi) * Math.cos(theta));
+                const z = (radius * Math.sin(phi) * Math.sin(theta));
+                const y = (radius * Math.cos(phi));
+                
+                return new THREE.Vector3(x, y, z);
+            }
+
+            createNodes() {
+                this.countries.forEach((country, index) => {
+                    const position = this.latLonToVector3(country.lat, country.lon, 10);
+                    
+                    // Node geometry
+                    const geometry = new THREE.SphereGeometry(0.3, 16, 16);
+                    const material = new THREE.MeshPhongMaterial({
+                        color: country.color,
+                        emissive: country.color,
+                        emissiveIntensity: 0.5,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    
+                    const node = new THREE.Mesh(geometry, material);
+                    node.position.copy(position);
+                    node.userData = { ...country, id: index, type: 'node' };
+                    
+                    // Glow effect
+                    const glowGeometry = new THREE.SphereGeometry(0.5, 16, 16);
+                    const glowMaterial = new THREE.MeshBasicMaterial({
+                        color: country.color,
+                        transparent: true,
+                        opacity: 0.3
+                    });
+                    const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+                    node.add(glow);
+                    
+                    // Label
+                    const labelDiv = document.createElement('div');
+                    labelDiv.className = 'absolute text-xs font-bold text-cyan-300 pointer-events-none';
+                    labelDiv.textContent = country.name;
+                    labelDiv.style.textShadow = '0 0 5px rgba(0,255,255,0.8)';
+                    
+                    this.scene.add(node);
+                    this.nodes.push(node);
+                });
+
+                // Create connections between nearby nodes
+                for (let i = 0; i < this.nodes.length; i++) {
+                    for (let j = i + 1; j < this.nodes.length; j++) {
+                        const distance = this.nodes[i].position.distanceTo(this.nodes[j].position);
+                        if (distance < 15) {
+                            this.createConnection(this.nodes[i], this.nodes[j]);
+                        }
+                    }
+                }
+            }
+
+            createConnection(node1, node2) {
+                const points = [node1.position.clone(), node2.position.clone()];
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                const material = new THREE.LineBasicMaterial({
+                    color: 0x004444,
+                    transparent: true,
+                    opacity: 0.3
+                });
+                
+                const line = new THREE.Line(geometry, material);
+                this.scene.add(line);
+                this.connections.push({ line, node1, node2, active: false });
+            }
+
+            createStarfield() {
+                const geometry = new THREE.BufferGeometry();
+                const vertices = [];
+                
+                for (let i = 0; i < 2000; i++) {
+                    vertices.push(
+                        (Math.random() - 0.5) * 200,
+                        (Math.random() - 0.5) * 200,
+                        (Math.random() - 0.5) * 200
+                    );
+                }
+                
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+                
+                const material = new THREE.PointsMaterial({
+                    color: 0xffffff,
+                    size: 0.1,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                
+                const stars = new THREE.Points(geometry, material);
+                this.scene.add(stars);
+            }
+
+            createBinaryRain() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 256;
+                canvas.height = 256;
+                const ctx = canvas.getContext('2d');
+                
+                ctx.fillStyle = 'rgba(0,0,0,0)';
+                ctx.fillRect(0, 0, 256, 256);
+                ctx.font = '20px monospace';
+                ctx.fillStyle = '#00ff00';
+                
+                for (let i = 0; i < 10; i++) {
+                    for (let j = 0; j < 10; j++) {
+                        ctx.fillText(Math.random() > 0.5 ? '1' : '0', j * 25, i * 25);
+                    }
+                }
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                const geometry = new THREE.PlaneGeometry(50, 50, 10, 10);
+                const material = new THREE.MeshBasicMaterial({
+                    map: texture,
+                    transparent: true,
+                    opacity: 0.1,
+                    side: THREE.DoubleSide,
+                    blending: THREE.AdditiveBlending
+                });
+                
+                const rain = new THREE.Mesh(geometry, material);
+                rain.position.z = -20;
+                this.scene.add(rain);
+                this.binaryRain = rain;
+            }
+
+            createPacket(startNode, endNode, type = 'attack') {
+                const startPos = startNode.position.clone();
+                const endPos = endNode.position.clone();
+                
+                const geometry = new THREE.SphereGeometry(0.1, 8, 8);
+                let color = type === 'attack' ? 0xff0000 : 0x00ff00;
+                if (type === 'recon') color = 0xffff00;
+                
+                const material = new THREE.MeshBasicMaterial({
+                    color: color,
+                    emissive: color,
+                    emissiveIntensity: 1
+                });
+                
+                const packet = new THREE.Mesh(geometry, material);
+                packet.position.copy(startPos);
+                
+                // Trail
+                const trailGeometry = new THREE.BufferGeometry();
+                const trailPositions = new Float32Array(20 * 3);
+                trailGeometry.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+                
+                const trailMaterial = new THREE.LineBasicMaterial({
+                    color: color,
+                    transparent: true,
+                    opacity: 0.5
+                });
+                
+                const trail = new THREE.Line(trailGeometry, trailMaterial);
+                this.scene.add(trail);
+                
+                this.scene.add(packet);
+                
+                this.packets.push({
+                    mesh: packet,
+                    trail: trail,
+                    startPos: startPos,
+                    endPos: endPos,
+                    progress: 0,
+                    speed: 0.02 + Math.random() * 0.02,
+                    type: type,
+                    trailPositions: []
+                });
+
+                this.updateStats();
+            }
+
+            triggerAttack() {
+                const attackers = this.nodes.filter(n => Math.random() > 0.5);
+                const targets = this.nodes.filter(n => Math.random() > 0.5);
+                
+                attackers.forEach(attacker => {
+                    targets.forEach(target => {
+                        if (attacker !== target && Math.random() > 0.7) {
+                            const attackType = this.attackTypes[Math.floor(Math.random() * this.attackTypes.length)];
+                            this.createPacket(attacker, target, 'attack');
+                            this.logAttack(`${attacker.userData.name} → ${target.userData.name}: ${attackType.name}`);
+                            
+                            // Visual feedback on target
+                            this.pulseNode(target, 0xff0000);
+                        }
+                    });
+                });
+            }
+
+            triggerDefense() {
+                this.nodes.forEach(node => {
+                    if (Math.random() > 0.3) {
+                        // Create defense shield
+                        const shieldGeometry = new THREE.RingGeometry(0.5, 0.7, 32);
+                        const shieldMaterial = new THREE.MeshBasicMaterial({
+                            color: 0x00ff00,
+                            transparent: true,
+                            opacity: 0.5,
+                            side: THREE.DoubleSide
+                        });
+                        
+                        const shield = new THREE.Mesh(shieldGeometry, shieldMaterial);
+                        shield.position.copy(node.position);
+                        shield.lookAt(new THREE.Vector3(0, 0, 0));
+                        this.scene.add(shield);
+                        
+                        // Animate shield
+                        const animateShield = () => {
+                            shield.scale.multiplyScalar(1.05);
+                            shield.material.opacity -= 0.02;
+                            if (shield.material.opacity > 0) {
+                                requestAnimationFrame(animateShield);
+                            } else {
+                                this.scene.remove(shield);
+                            }
+                        };
+                        animateShield();
+                        
+                        // Send defense packets to neighbors
+                        this.nodes.forEach(other => {
+                            if (other !== node && node.position.distanceTo(other.position) < 8) {
+                                this.createPacket(node, other, 'defense');
+                            }
+                        });
+                    }
+                });
+                
+                this.logAttack("Defense grid activated globally");
+            }
+
+            pulseNode(node, color) {
+                const originalColor = node.material.emissive.getHex();
+                node.material.emissive.setHex(color);
+                node.material.emissiveIntensity = 2;
+                
+                setTimeout(() => {
+                    node.material.emissive.setHex(originalColor);
+                    node.material.emissiveIntensity = 0.5;
+                }, 500);
+            }
+
+            logAttack(message) {
+                const log = document.getElementById('attack-log');
+                const entry = document.createElement('div');
+                const time = new Date().toLocaleTimeString();
+                entry.innerHTML = `<span class="text-gray-600">[${time}]</span> ${message}`;
+                entry.className = 'mb-1 animate-pulse';
+                
+                if (message.includes('Attack') || message.includes('DDoS') || message.includes('Malware')) {
+                    entry.classList.add('text-red-400');
+                } else if (message.includes('Defense')) {
+                    entry.classList.add('text-green-400');
+                } else {
+                    entry.classList.add('text-cyan-400');
+                }
+                
+                log.insertBefore(entry, log.firstChild);
+                
+                if (log.children.length > 20) {
+                    log.removeChild(log.lastChild);
+                }
+            }
+
+            updateStats() {
+                const attackCount = this.packets.filter(p => p.type === 'attack').length;
+                const defenseCount = this.packets.filter(p => p.type === 'defense').length;
+                
+                document.getElementById('attack-count').textContent = attackCount;
+                document.getElementById('defense-count').textContent = defenseCount;
+                document.getElementById('packet-count').textContent = this.packets.length;
+                
+                const threatLevel = Math.min(100, (attackCount * 10) + (this.packets.length * 2));
+                document.getElementById('threat-bar').style.width = threatLevel + '%';
+                
+                const threatText = document.getElementById('threat-level');
+                if (threatLevel < 30) {
+                    threatText.textContent = 'LOW';
+                    threatText.className = 'text-green-400 font-bold';
+                } else if (threatLevel < 60) {
+                    threatText.textContent = 'MODERATE';
+                    threatText.className = 'text-yellow-400 font-bold';
+                } else if (threatLevel < 90) {
+                    threatText.textContent = 'HIGH';
+                    threatText.className = 'text-orange-400 font-bold';
+                } else {
+                    threatText.textContent = 'CRITICAL';
+                    threatText.className = 'text-red-500 font-bold glitch';
+                }
+            }
+
+            toggleRotation() {
+                this.isRotating = !this.isRotating;
+            }
+
+            reset() {
+                this.packets.forEach(p => {
+                    this.scene.remove(p.mesh);
+                    this.scene.remove(p.trail);
+                });
+                this.packets = [];
+                this.updateStats();
+                document.getElementById('attack-log').innerHTML = '<div class="text-gray-500">> System reset...</div>';
+            }
+
+            startSimulation() {
+                // Random attacks
+                setInterval(() => {
+                    if (Math.random() > 0.6) {
+                        this.triggerAttack();
+                    }
+                }, 3000);
+                
+                // Random recon
+                setInterval(() => {
+                    if (Math.random() > 0.7) {
+                        const node1 = this.nodes[Math.floor(Math.random() * this.nodes.length)];
+                        const node2 = this.nodes[Math.floor(Math.random() * this.nodes.length)];
+                        if (node1 !== node2) {
+                            this.createPacket(node1, node2, 'recon');
+                            this.logAttack(`Recon: ${node1.userData.name} scanning ${node2.userData.name}`);
+                        }
+                    }
+                }, 5000);
+            }
+
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            onMouseMove(event) {
+                this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                
+                // Update binary rain rotation
+                if (this.binaryRain) {
+                    this.binaryRain.rotation.z += 0.001;
+                }
+            }
+
+            onClick(event) {
+                this.raycaster.setFromCamera(this.mouse, this.camera);
+                const intersects = this.raycaster.intersectObjects(this.nodes);
+                
+                if (intersects.length > 0) {
+                    const node = intersects[0].object;
+                    this.showCountryInfo(node.userData);
+                } else {
+                    document.getElementById('country-info').classList.add('hidden');
+                }
+            }
+
+            showCountryInfo(data) {
+                const panel = document.getElementById('country-info');
+                document.getElementById('country-name').textContent = data.name;
+                document.getElementById('country-status').textContent = data.firewall > 80 ? 'SECURE' : 'VULNERABLE';
+                document.getElementById('country-firewall').textContent = data.firewall + '%';
+                
+                const threats = Math.floor(Math.random() * 5);
+                document.getElementById('country-threats').textContent = threats;
+                
+                panel.classList.remove('hidden');
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                // Rotate globe
+                if (this.isRotating && this.globe) {
+                    this.globe.rotation.y += 0.001;
+                    this.nodes.forEach(node => {
+                        node.rotation.y += 0.001;
+                        // Update node positions to maintain surface alignment
+                        const currentLat = node.userData.lat;
+                        const currentLon = node.userData.lon + (this.globe.rotation.y * 180 / Math.PI);
+                        const newPos = this.latLonToVector3(currentLat, currentLon, 10);
+                        node.position.copy(newPos);
+                    });
+                    
+                    // Update connections
+                    this.connections.forEach(conn => {
+                        const positions = conn.line.geometry.attributes.position.array;
+                        positions[0] = conn.node1.position.x;
+                        positions[1] = conn.node1.position.y;
+                        positions[2] = conn.node1.position.z;
+                        positions[3] = conn.node2.position.x;
+                        positions[4] = conn.node2.position.y;
+                        positions[5] = conn.node2.position.z;
+                        conn.line.geometry.attributes.position.needsUpdate = true;
+                    });
+                }
+                
+                // Animate packets
+                for (let i = this.packets.length - 1; i >= 0; i--) {
+                    const packet = this.packets[i];
+                    packet.progress += packet.speed;
+                    
+                    if (packet.progress >= 1) {
+                        // Remove packet
+                        this.scene.remove(packet.mesh);
+                        this.scene.remove(packet.trail);
+                        this.packets.splice(i, 1);
+                        this.updateStats();
+                        continue;
+                    }
+                    
+                    // Update position along curve
+                    const t = packet.progress;
+                    const pos = new THREE.Vector3().lerpVectors(packet.startPos, packet.endPos, t);
+                    
+                    // Add arc
+                    const midPoint = new THREE.Vector3().lerpVectors(packet.startPos, packet.endPos, 0.5);
+                    midPoint.multiplyScalar(1.2);
+                    pos.lerp(midPoint, Math.sin(t * Math.PI) * 0.3);
+                    
+                    packet.mesh.position.copy(pos);
+                    
+                    // Update trail
+                    packet.trailPositions.push(pos.clone());
+                    if (packet.trailPositions.length > 20) packet.trailPositions.shift();
+                    
+                    const positions = packet.trail.geometry.attributes.position.array;
+                    for (let j = 0; j < packet.trailPositions.length; j++) {
+                        positions[j * 3] = packet.trailPositions[j].x;
+                        positions[j * 3 + 1] = packet.trailPositions[j].y;
+                        positions[j * 3 + 2] = packet.trailPositions[j].z;
+                    }
+                    packet.trail.geometry.attributes.position.needsUpdate = true;
+                }
+                
+                // Hover effects
+                this.raycaster.setFromCamera(this.mouse, this.camera);
+                const intersects = this.raycaster.intersectObjects(this.nodes);
+                x   
+                this.nodes.forEach(node => {
+                    if (intersects.length > 0 && intersects[0].object === node) {
+                        node.scale.setScalar(1.5);
+                        document.body.style.cursor = 'pointer';
+                    } else {
+                        node.scale.setScalar(1);
+                    }
+                });
+                
+                if (intersects.length === 0) {
+                    document.body.style.cursor = 'default';
+                }
+                
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // Initialize simulation
+        const simulation = new CyberWarfareSimulation();
+    </script>
+</body>
+</html>
